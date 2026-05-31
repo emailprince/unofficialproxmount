@@ -1,0 +1,16 @@
+[Unit]
+Description=ProxMount LXC bind mount manager
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/proxmount
+Environment=PORT=8005
+ExecStart=/usr/bin/node /opt/proxmount/server.js
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

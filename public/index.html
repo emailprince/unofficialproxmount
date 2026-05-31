@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ProxMount — LXC Share Manager</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg0:#0d0d0d;
+  --bg1:#141414;
+  --bg2:#1c1c1c;
+  --bg3:#252525;
+  --bg4:#2e2e2e;
+  --border:#333;
+  --border2:#444;
+  --text1:#e8e6e0;
+  --text2:#a09e98;
+  --text3:#6b6966;
+  --orange:#e07b39;
+  --orange-dim:#c26a2a;
+  --orange-bg:#1f1209;
+  --orange-border:#3d2010;
+  --green:#4caf82;
+  --green-bg:#0a1a12;
+  --green-border:#1a3d28;
+  --red:#d95e5e;
+  --red-bg:#1a0a0a;
+  --red-border:#3d1515;
+  --yellow:#c9a227;
+  --yellow-bg:#1a1400;
+  --blue:#5b9bd5;
+  --blue-bg:#0a1220;
+  --mono:'IBM Plex Mono',monospace;
+  --sans:'IBM Plex Sans',sans-serif;
+  --radius:4px;
+  --radius2:6px;
+}
+html,body{height:100%;background:var(--bg0);color:var(--text1);font-family:var(--sans);font-size:13px;line-height:1.5}
+
+/* ── Login ─────────────────────────────────────────────── */
+#login-screen{position:fixed;inset:0;background:var(--bg0);display:flex;align-items:center;justify-content:center;z-index:1000;flex-direction:column;gap:0}
+.login-box{width:340px;background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius2);overflow:hidden}
+.login-header{background:var(--bg2);border-bottom:1px solid var(--border);padding:20px 24px;display:flex;align-items:center;gap:12px}
+.login-logo{width:32px;height:32px;background:var(--orange);border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-weight:600;color:#000;font-size:14px;flex-shrink:0}
+.login-title{font-family:var(--mono);font-size:14px;font-weight:600;color:var(--text1)}
+.login-sub{font-size:11px;color:var(--text3);font-family:var(--mono)}
+.login-body{padding:24px}
+.login-body label{display:block;font-size:11px;font-family:var(--mono);color:var(--text2);margin-bottom:5px;text-transform:uppercase;letter-spacing:.06em}
+.login-body input{width:100%;background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius);padding:8px 10px;color:var(--text1);font-family:var(--mono);font-size:13px;outline:none;margin-bottom:14px;transition:border .15s}
+.login-body input:focus{border-color:var(--orange)}
+.login-err{background:var(--red-bg);border:1px solid var(--red-border);border-radius:var(--radius);padding:8px 10px;color:var(--red);font-family:var(--mono);font-size:12px;margin-bottom:12px;display:none}
+.btn-login{width:100%;background:var(--orange);border:none;border-radius:var(--radius);padding:9px;color:#000;font-family:var(--mono);font-size:13px;font-weight:600;cursor:pointer;transition:background .15s}
+.btn-login:hover{background:var(--orange-dim)}
+.btn-login:disabled{opacity:.5;cursor:not-allowed}
+.login-footer{padding:12px 24px;border-top:1px solid var(--border);background:var(--bg2);font-size:11px;color:var(--text3);font-family:var(--mono);text-align:center}
+
+/* ── Layout ─────────────────────────────────────────────── */
+#app{display:none;height:100vh;flex-direction:column}
+#app.visible{display:flex}
+
+.topbar{height:42px;background:var(--bg1);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:16px;flex-shrink:0}
+.topbar-logo{display:flex;align-items:center;gap:8px;text-decoration:none}
+.topbar-icon{width:24px;height:24px;background:var(--orange);border-radius:3px;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-weight:700;color:#000;font-size:11px}
+.topbar-name{font-family:var(--mono);font-weight:600;font-size:13px;color:var(--text1)}
+.topbar-sep{width:1px;height:18px;background:var(--border);margin:0 4px}
+.topbar-node{font-family:var(--mono);font-size:12px;color:var(--text2)}
+.topbar-spacer{flex:1}
+.topbar-user{font-family:var(--mono);font-size:12px;color:var(--text2);display:flex;align-items:center;gap:8px}
+.btn-logout{background:transparent;border:1px solid var(--border2);border-radius:var(--radius);padding:3px 10px;color:var(--text2);font-family:var(--mono);font-size:11px;cursor:pointer;transition:all .15s}
+.btn-logout:hover{border-color:var(--orange);color:var(--orange)}
+
+.main-wrap{display:flex;flex:1;overflow:hidden}
+
+/* ── Sidebar ─────────────────────────────────────────────── */
+.sidebar{width:220px;background:var(--bg1);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0;overflow-y:auto}
+.sidebar-section{padding:10px 0}
+.sidebar-label{padding:6px 14px 4px;font-family:var(--mono);font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.08em}
+.sidebar-item{display:flex;align-items:center;gap:9px;padding:7px 14px;cursor:pointer;border-left:2px solid transparent;transition:all .12s;font-size:12px;font-family:var(--mono);color:var(--text2)}
+.sidebar-item:hover{background:var(--bg2);color:var(--text1)}
+.sidebar-item.active{background:var(--bg2);border-left-color:var(--orange);color:var(--orange)}
+.sidebar-item svg{width:15px;height:15px;flex-shrink:0;opacity:.7}
+.sidebar-item.active svg{opacity:1}
+.sidebar-divider{height:1px;background:var(--border);margin:4px 0}
+
+.lxc-tree-item{display:flex;align-items:center;gap:8px;padding:5px 14px 5px 24px;cursor:pointer;font-size:12px;font-family:var(--mono);color:var(--text2);transition:all .12s;border-left:2px solid transparent}
+.lxc-tree-item:hover{background:var(--bg2);color:var(--text1)}
+.lxc-tree-item.active{background:var(--bg2);border-left-color:var(--orange);color:var(--orange)}
+.lxc-status-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.dot-running{background:var(--green)}
+.dot-stopped{background:var(--text3)}
+
+/* ── Content ─────────────────────────────────────────────── */
+.content{flex:1;overflow-y:auto;padding:20px;background:var(--bg0)}
+
+.page{display:none}
+.page.active{display:block}
+
+/* ── Panel / card ──────────────────────────────────────── */
+.panel{background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius2);margin-bottom:16px;overflow:hidden}
+.panel-header{background:var(--bg2);border-bottom:1px solid var(--border);padding:10px 16px;display:flex;align-items:center;justify-content:space-between}
+.panel-title{font-family:var(--mono);font-size:12px;font-weight:600;color:var(--text1);display:flex;align-items:center;gap:8px}
+.panel-title svg{width:14px;height:14px;color:var(--orange)}
+.panel-body{padding:16px}
+
+/* ── Breadcrumb ──────────────────────────────────────────── */
+.breadcrumb{font-family:var(--mono);font-size:12px;color:var(--text2);margin-bottom:16px;display:flex;align-items:center;gap:6px}
+.breadcrumb span{color:var(--text3)}
+.breadcrumb b{color:var(--text1)}
+
+/* ── Table ───────────────────────────────────────────────── */
+.tbl{width:100%;border-collapse:collapse;font-family:var(--mono);font-size:12px}
+.tbl th{background:var(--bg2);color:var(--text3);font-weight:500;text-align:left;padding:7px 12px;border-bottom:1px solid var(--border);text-transform:uppercase;letter-spacing:.06em;font-size:10px}
+.tbl td{padding:8px 12px;border-bottom:1px solid var(--border);color:var(--text1);vertical-align:middle}
+.tbl tr:last-child td{border-bottom:none}
+.tbl tr:hover td{background:var(--bg2)}
+.tbl td.mono{font-family:var(--mono)}
+.tbl td.dim{color:var(--text2)}
+
+/* ── Badges ──────────────────────────────────────────────── */
+.badge{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:3px;font-family:var(--mono);font-size:10px;font-weight:500;letter-spacing:.04em}
+.badge-green{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border)}
+.badge-red{background:var(--red-bg);color:var(--red);border:1px solid var(--red-border)}
+.badge-orange{background:var(--orange-bg);color:var(--orange);border:1px solid var(--orange-border)}
+.badge-blue{background:var(--blue-bg);color:var(--blue);border:1px solid #1a2d45}
+.badge-gray{background:var(--bg3);color:var(--text2);border:1px solid var(--border)}
+.badge-yellow{background:var(--yellow-bg);color:var(--yellow);border:1px solid #3d3000}
+
+/* ── Perm indicators ─────────────────────────────────────── */
+.perm-icons{display:flex;gap:4px}
+.perm-icon{width:22px;height:18px;border-radius:2px;font-family:var(--mono);font-size:9px;font-weight:600;display:flex;align-items:center;justify-content:center;letter-spacing:0}
+.perm-r-ok{background:var(--green-bg);color:var(--green);border:1px solid var(--green-border)}
+.perm-r-no{background:var(--bg3);color:var(--text3);border:1px solid var(--border)}
+.perm-w-ok{background:var(--orange-bg);color:var(--orange);border:1px solid var(--orange-border)}
+.perm-w-no{background:var(--bg3);color:var(--text3);border:1px solid var(--border)}
+
+/* ── Buttons ─────────────────────────────────────────────── */
+.btn{display:inline-flex;align-items:center;gap:5px;padding:5px 12px;border-radius:var(--radius);font-family:var(--mono);font-size:12px;font-weight:500;cursor:pointer;transition:all .12s;border:1px solid transparent}
+.btn-primary{background:var(--orange);color:#000;border-color:var(--orange)}
+.btn-primary:hover{background:var(--orange-dim);border-color:var(--orange-dim)}
+.btn-secondary{background:var(--bg3);color:var(--text1);border-color:var(--border2)}
+.btn-secondary:hover{background:var(--bg4);border-color:var(--orange)}
+.btn-danger{background:var(--red-bg);color:var(--red);border-color:var(--red-border)}
+.btn-danger:hover{background:var(--red);color:#fff}
+.btn-sm{padding:3px 9px;font-size:11px}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* ── Forms ───────────────────────────────────────────────── */
+.form-grid{display:grid;gap:14px}
+.form-grid-2{grid-template-columns:1fr 1fr}
+.form-group label{display:block;font-family:var(--mono);font-size:10px;color:var(--text2);text-transform:uppercase;letter-spacing:.06em;margin-bottom:5px}
+.form-group input,.form-group select,.form-group textarea{width:100%;background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius);padding:7px 10px;color:var(--text1);font-family:var(--mono);font-size:12px;outline:none;transition:border .12s}
+.form-group input:focus,.form-group select:focus,.form-group textarea:focus{border-color:var(--orange)}
+.form-group select option{background:var(--bg3)}
+.form-group textarea{resize:vertical;min-height:60px}
+.form-row{display:flex;gap:12px;align-items:flex-end}
+.form-check{display:flex;align-items:center;gap:7px;font-family:var(--mono);font-size:12px;color:var(--text2);cursor:pointer;margin-top:8px}
+.form-check input[type=checkbox]{accent-color:var(--orange);width:14px;height:14px;cursor:pointer}
+.option-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px}
+.option-row{display:flex;align-items:flex-start;gap:8px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:8px 10px;font-family:var(--mono)}
+.option-row input{width:14px;height:14px;margin-top:2px;accent-color:var(--orange);flex-shrink:0}
+.option-name{font-size:11px;color:var(--text1);font-weight:600}
+.option-desc{font-size:10px;color:var(--text3);line-height:1.35;margin-top:2px}
+
+/* ── Test result ─────────────────────────────────────────── */
+.test-result{border-radius:var(--radius2);border:1px solid var(--border);padding:12px 16px;margin-top:12px;font-family:var(--mono);font-size:12px;display:none}
+.test-result.show{display:block}
+.test-result.ok{background:var(--green-bg);border-color:var(--green-border)}
+.test-result.fail{background:var(--red-bg);border-color:var(--red-border)}
+.test-result-title{font-size:12px;font-weight:600;margin-bottom:8px}
+.test-result.ok .test-result-title{color:var(--green)}
+.test-result.fail .test-result-title{color:var(--red)}
+.test-stat-row{display:flex;gap:16px;flex-wrap:wrap;margin-top:6px}
+.test-stat{display:flex;flex-direction:column;gap:2px}
+.test-stat-label{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.05em}
+.test-stat-val{font-size:12px;color:var(--text1)}
+
+/* ── Alert / notice ──────────────────────────────────────── */
+.alert{border-radius:var(--radius);padding:9px 12px;font-family:var(--mono);font-size:12px;margin-bottom:12px}
+.alert-info{background:var(--blue-bg);border:1px solid #1a2d45;color:var(--blue)}
+.alert-warn{background:var(--yellow-bg);border:1px solid #3d3000;color:var(--yellow)}
+.alert-err{background:var(--red-bg);border:1px solid var(--red-border);color:var(--red)}
+.alert-ok{background:var(--green-bg);border:1px solid var(--green-border);color:var(--green)}
+
+/* ── Loading ─────────────────────────────────────────────── */
+.spinner{display:inline-block;width:12px;height:12px;border:2px solid var(--border2);border-top-color:var(--orange);border-radius:50%;animation:spin .6s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── Empty state ─────────────────────────────────────────── */
+.empty-state{text-align:center;padding:40px 20px;color:var(--text3);font-family:var(--mono);font-size:12px}
+.empty-state svg{width:32px;height:32px;opacity:.3;margin-bottom:10px}
+
+/* ── Tab bar ─────────────────────────────────────────────── */
+.tab-bar{display:flex;border-bottom:1px solid var(--border);margin-bottom:16px;gap:0}
+.tab-btn{padding:8px 16px;font-family:var(--mono);font-size:12px;color:var(--text2);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;transition:all .12s;background:none;border-top:none;border-left:none;border-right:none}
+.tab-btn:hover{color:var(--text1)}
+.tab-btn.active{color:var(--orange);border-bottom-color:var(--orange)}
+.tab-panel{display:none}
+.tab-panel.active{display:block}
+
+/* ── Modal ───────────────────────────────────────────────── */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.7);z-index:500;display:none;align-items:center;justify-content:center}
+.modal-bg.show{display:flex}
+.modal{background:var(--bg1);border:1px solid var(--border2);border-radius:var(--radius2);width:520px;max-height:90vh;overflow-y:auto}
+.modal-header{background:var(--bg2);border-bottom:1px solid var(--border);padding:12px 16px;display:flex;align-items:center;justify-content:space-between}
+.modal-title{font-family:var(--mono);font-size:13px;font-weight:600;color:var(--text1)}
+.modal-close{background:none;border:none;color:var(--text2);cursor:pointer;font-size:18px;padding:0 4px;line-height:1}
+.modal-close:hover{color:var(--text1)}
+.modal-body{padding:20px}
+.modal-footer{padding:12px 16px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end}
+
+/* ── Overview stats ──────────────────────────────────────── */
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:20px}
+.stat-card{background:var(--bg1);border:1px solid var(--border);border-radius:var(--radius2);padding:14px 16px}
+.stat-label{font-family:var(--mono);font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:.07em;margin-bottom:6px}
+.stat-val{font-family:var(--mono);font-size:22px;font-weight:600;color:var(--text1)}
+.stat-sub{font-family:var(--mono);font-size:11px;color:var(--text2);margin-top:2px}
+
+/* scrollbar */
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:3px}
+::-webkit-scrollbar-thumb:hover{background:var(--border2)}
+</style>
+</head>
+<body>
+
+<!-- LOGIN SCREEN -->
+<div id="login-screen">
+  <div class="login-box">
+    <div class="login-header">
+      <div class="login-logo">PM</div>
+      <div>
+        <div class="login-title">ProxMount</div>
+        <div class="login-sub">LXC Share Manager</div>
+      </div>
+    </div>
+    <div class="login-body">
+      <div id="login-err" class="login-err"></div>
+      <label>Username</label>
+      <input id="login-user" type="text" autocomplete="username" placeholder="root">
+      <label>Password</label>
+      <input id="login-pass" type="password" autocomplete="current-password" placeholder="••••••••">
+      <button class="btn-login" id="login-btn" onclick="doLogin()">Sign In</button>
+    </div>
+    <div class="login-footer">PAM authentication · Local users only</div>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app">
+  <!-- Topbar -->
+  <div class="topbar">
+    <div class="topbar-logo">
+      <div class="topbar-icon">PM</div>
+      <span class="topbar-name">ProxMount</span>
+    </div>
+    <div class="topbar-sep"></div>
+    <span class="topbar-node" id="topbar-node">node: localhost</span>
+    <div class="topbar-spacer"></div>
+    <div class="topbar-user">
+      <span id="topbar-user">root</span>
+      <button class="btn-logout" onclick="doLogout()">Logout</button>
+    </div>
+  </div>
+
+  <div class="main-wrap">
+    <!-- Sidebar -->
+    <div class="sidebar">
+      <div class="sidebar-section">
+        <div class="sidebar-label">Node</div>
+        <div class="sidebar-item active" onclick="showPage('overview')" id="nav-overview">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          Overview
+        </div>
+        <div class="sidebar-item" onclick="showPage('host-mounts')" id="nav-host-mounts">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+          Host Mounts
+        </div>
+        <div class="sidebar-item" onclick="showPage('add-mount')" id="nav-add-mount">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+          Add Share
+        </div>
+      </div>
+
+      <div class="sidebar-divider"></div>
+
+      <div class="sidebar-section">
+        <div class="sidebar-label">Containers</div>
+        <div id="lxc-tree">
+          <div style="padding:8px 14px;font-family:var(--mono);font-size:11px;color:var(--text3)">Loading...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Content -->
+    <div class="content">
+
+      <!-- OVERVIEW PAGE -->
+      <div class="page active" id="page-overview">
+        <div class="breadcrumb">ProxMount <span>/</span> <b>Overview</b></div>
+        <div class="stat-grid" id="stat-grid">
+          <div class="stat-card"><div class="stat-label">Containers</div><div class="stat-val" id="stat-lxc">—</div><div class="stat-sub">on this node</div></div>
+          <div class="stat-card"><div class="stat-label">Host Mounts</div><div class="stat-val" id="stat-mounts">—</div><div class="stat-sub">NFS + SMB active</div></div>
+          <div class="stat-card"><div class="stat-label">Bind Points</div><div class="stat-val" id="stat-binds">—</div><div class="stat-sub">across all LXCs</div></div>
+          <div class="stat-card"><div class="stat-label">Issues</div><div class="stat-val" id="stat-issues" style="color:var(--red)">—</div><div class="stat-sub">perm / mount errors</div></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+              Active Host Shares
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="loadHostMounts()">↻ Refresh</button>
+          </div>
+          <div class="panel-body" style="padding:0">
+            <table class="tbl" id="overview-mounts-tbl">
+              <thead><tr><th>Device / Remote</th><th>Mount Path</th><th>Type</th><th>Readable</th><th>Writable</th></tr></thead>
+              <tbody id="overview-mounts-body"><tr><td colspan="5" style="text-align:center;padding:20px;color:var(--text3);font-family:var(--mono)">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- HOST MOUNTS PAGE -->
+      <div class="page" id="page-host-mounts">
+        <div class="breadcrumb">ProxMount <span>/</span> <b>Host Mounts</b></div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+              Mounted Shares (NFS / SMB)
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="loadHostMounts()">↻ Refresh</button>
+          </div>
+          <div class="panel-body" style="padding:0">
+            <table class="tbl">
+              <thead><tr><th>Remote</th><th>Host Path</th><th>Type</th><th>Perms</th><th>fstab</th><th>Action</th></tr></thead>
+              <tbody id="host-mounts-body"><tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text3);font-family:var(--mono)">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+              /etc/fstab Entries
+            </div>
+          </div>
+          <div class="panel-body" style="padding:0">
+            <table class="tbl">
+              <thead><tr><th>fstab Line</th></tr></thead>
+              <tbody id="fstab-body"><tr><td style="color:var(--text3);padding:16px;font-family:var(--mono)">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ADD SHARE PAGE -->
+      <div class="page" id="page-add-mount">
+        <div class="breadcrumb">ProxMount <span>/</span> <b>Add Share</b></div>
+
+        <div class="tab-bar">
+          <button class="tab-btn active" onclick="switchShareTab('nfs',this)">NFS</button>
+          <button class="tab-btn" onclick="switchShareTab('smb',this)">SMB / CIFS</button>
+        </div>
+
+        <!-- NFS TAB -->
+        <div class="tab-panel active" id="tab-nfs">
+          <div class="panel">
+            <div class="panel-header"><div class="panel-title">NFS Share</div></div>
+            <div class="panel-body">
+              <div class="alert alert-info">A test mount will be performed before writing to /etc/fstab. The connection and permissions are validated first.</div>
+              <div class="form-grid form-grid-2">
+                <div class="form-group">
+                  <label>NFS Server</label>
+                  <div style="display:flex;gap:8px">
+                    <input type="text" id="nfs-server" placeholder="192.168.86.x" style="flex:1">
+                    <button class="btn btn-secondary btn-sm" onclick="queryNfsExports()" id="btn-query-nfs" style="white-space:nowrap">Query</button>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label>Export</label>
+                  <select id="nfs-export-select" onchange="selectNfsExport()" disabled>
+                    <option value="">Query a server first</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Remote (server:/export)</label>
+                  <input type="text" id="nfs-remote" placeholder="192.168.1.10:/mnt/pool/share" oninput="resetShareTest('nfs')">
+                </div>
+                <div class="form-group">
+                  <label>Host Mount Path</label>
+                  <input type="text" id="nfs-hostpath" placeholder="/mnt/nfs/share">
+                </div>
+                <div class="form-group" style="grid-column:1/-1">
+                  <div id="nfs-query-result" style="display:none"></div>
+                </div>
+                <div class="form-group" style="grid-column:1/-1">
+                  <label>Mount Options</label>
+                  <div class="option-grid">
+                    <label class="option-row">
+                      <input type="checkbox" class="nfs-opt" value="defaults" checked onchange="updateNfsOptions()">
+                      <span><span class="option-name">defaults</span><span class="option-desc">Use the kernel's standard NFS mount defaults.</span></span>
+                    </label>
+                    <label class="option-row">
+                      <input type="checkbox" class="nfs-opt" value="_netdev" checked onchange="updateNfsOptions()">
+                      <span><span class="option-name">_netdev</span><span class="option-desc">Treat as network storage so boot waits for networking.</span></span>
+                    </label>
+                    <label class="option-row">
+                      <input type="checkbox" class="nfs-opt" value="soft" checked onchange="updateNfsOptions()">
+                      <span><span class="option-name">soft</span><span class="option-desc">Return errors if the server stops responding.</span></span>
+                    </label>
+                    <label class="option-row">
+                      <input type="checkbox" class="nfs-opt" value="ro" onchange="updateNfsOptions()">
+                      <span><span class="option-name">ro</span><span class="option-desc">Mount read-only on the Proxmox host.</span></span>
+                    </label>
+                    <label class="option-row">
+                      <input type="checkbox" class="nfs-opt" value="noatime" onchange="updateNfsOptions()">
+                      <span><span class="option-name">noatime</span><span class="option-desc">Avoid updating file access timestamps.</span></span>
+                    </label>
+                    <label class="option-row">
+                      <input type="checkbox" class="nfs-opt" value="nosuid" onchange="updateNfsOptions()">
+                      <span><span class="option-name">nosuid</span><span class="option-desc">Ignore setuid and setgid bits from the share.</span></span>
+                    </label>
+                    <label class="option-row">
+                      <input type="checkbox" class="nfs-opt" value="nodev" onchange="updateNfsOptions()">
+                      <span><span class="option-name">nodev</span><span class="option-desc">Do not interpret device files from the share.</span></span>
+                    </label>
+                    <label class="option-row">
+                      <input type="checkbox" class="nfs-opt" value="noexec" onchange="updateNfsOptions()">
+                      <span><span class="option-name">noexec</span><span class="option-desc">Prevent direct execution of binaries on the share.</span></span>
+                    </label>
+                    <label class="option-row">
+                      <input type="checkbox" class="nfs-opt" value="timeo=30" checked onchange="updateNfsOptions()">
+                      <span><span class="option-name">timeo=30</span><span class="option-desc">Set NFS timeout to 3 seconds before retry logic.</span></span>
+                    </label>
+                    <label class="option-row">
+                      <input type="checkbox" class="nfs-opt" value="retrans=2" checked onchange="updateNfsOptions()">
+                      <span><span class="option-name">retrans=2</span><span class="option-desc">Retry timed-out requests twice before reporting.</span></span>
+                    </label>
+                  </div>
+                </div>
+                <div class="form-group" style="grid-column:1/-1">
+                  <label>Additional Options (optional)</label>
+                  <input type="text" id="nfs-extra-options" placeholder="vers=4.1,rsize=1048576,wsize=1048576" oninput="updateNfsOptions()">
+                </div>
+                <div class="form-group" style="grid-column:1/-1">
+                  <label>Generated Options</label>
+                  <input type="text" id="nfs-options" value="defaults,_netdev,soft,timeo=30,retrans=2" oninput="resetShareTest('nfs')">
+                </div>
+              </div>
+              <div style="display:flex;gap:10px;margin-top:16px;align-items:center">
+                <button class="btn btn-secondary" onclick="testShareMount('nfs')" id="btn-test-nfs">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                  Test Mount
+                </button>
+                <button class="btn btn-primary" onclick="commitMount('nfs')" id="btn-commit-nfs" disabled>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                  Mount &amp; Add to fstab
+                </button>
+                <span id="nfs-test-badge"></span>
+              </div>
+              <div class="test-result" id="nfs-test-result"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SMB TAB -->
+        <div class="tab-panel" id="tab-smb">
+          <div class="panel">
+            <div class="panel-header"><div class="panel-title">SMB / CIFS Share</div></div>
+            <div class="panel-body">
+              <div class="alert alert-info">Credentials are stored in a root-only credential file at /etc/proxmount-creds-*. A test mount runs before writing to fstab.</div>
+              <div class="form-grid form-grid-2">
+                <div class="form-group">
+                  <label>Remote (//server/share)</label>
+                  <input type="text" id="smb-remote" placeholder="//192.168.1.10/sharename">
+                </div>
+                <div class="form-group">
+                  <label>Host Mount Path</label>
+                  <input type="text" id="smb-hostpath" placeholder="/mnt/smb/share">
+                </div>
+                <div class="form-group">
+                  <label>Username</label>
+                  <input type="text" id="smb-user" placeholder="smbuser">
+                </div>
+                <div class="form-group">
+                  <label>Password</label>
+                  <input type="password" id="smb-pass" placeholder="••••••••">
+                </div>
+                <div class="form-group" style="grid-column:1/-1">
+                  <label>Mount Options (optional)</label>
+                  <input type="text" id="smb-options" placeholder="defaults,_netdev,uid=0,gid=0,file_mode=0755,dir_mode=0755">
+                </div>
+              </div>
+              <div style="display:flex;gap:10px;margin-top:16px;align-items:center">
+                <button class="btn btn-secondary" onclick="testShareMount('smb')" id="btn-test-smb">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                  Test Mount
+                </button>
+                <button class="btn btn-primary" onclick="commitMount('smb')" id="btn-commit-smb" disabled>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="20 6 9 17 4 12"/></svg>
+                  Mount &amp; Add to fstab
+                </button>
+                <span id="smb-test-badge"></span>
+              </div>
+              <div class="test-result" id="smb-test-result"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- LXC BIND PAGE -->
+      <div class="page" id="page-lxc">
+        <div class="breadcrumb" id="lxc-breadcrumb">ProxMount <span>/</span> Containers <span>/</span> <b>—</b></div>
+
+        <div id="lxc-alert-area"></div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <div class="panel-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+              Bind Mount Points
+            </div>
+            <button class="btn btn-primary btn-sm" onclick="openBindModal()">+ Add Bind Mount</button>
+          </div>
+          <div class="panel-body" style="padding:0">
+            <table class="tbl">
+              <thead><tr><th>Key</th><th>Host Path</th><th>Container Path</th><th>Perms</th><th>Flags</th><th>Action</th></tr></thead>
+              <tbody id="lxc-mounts-body"><tr><td colspan="6" style="text-align:center;padding:20px;color:var(--text3);font-family:var(--mono)">Loading…</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /content -->
+  </div><!-- /main-wrap -->
+</div><!-- /app -->
+
+<!-- BIND MOUNT MODAL -->
+<div class="modal-bg" id="bind-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Add LXC Bind Mount</span>
+      <button class="modal-close" onclick="closeBindModal()">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="alert alert-warn" style="margin-bottom:16px">Host path must already be mounted and accessible. The LXC must be stopped or support hot-add.</div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Host Path</label>
+          <select id="bind-hostpath-select" onchange="selectBindHostPath()" style="margin-bottom:8px">
+            <option value="">Loading mounted shares...</option>
+          </select>
+          <div style="display:flex;gap:8px">
+            <input type="text" id="bind-hostpath" placeholder="/mnt/nfs/media" style="flex:1" oninput="clearPermCheck()">
+            <button class="btn btn-secondary btn-sm" onclick="checkBindPerms()" style="white-space:nowrap">Check Perms</button>
+          </div>
+          <div id="bind-perm-result" style="margin-top:6px;display:none"></div>
+        </div>
+        <div class="form-group">
+          <label>Container Path</label>
+          <input type="text" id="bind-ctpath" placeholder="/mnt/media">
+        </div>
+        <div style="display:flex;gap:20px">
+          <label class="form-check">
+            <input type="checkbox" id="bind-ro"> Read-Only
+          </label>
+          <label class="form-check">
+            <input type="checkbox" id="bind-backup"> Include in Backup
+          </label>
+        </div>
+      </div>
+      <div id="bind-modal-err" class="alert alert-err" style="display:none;margin-top:12px"></div>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeBindModal()">Cancel</button>
+      <button class="btn btn-primary" onclick="addBindMount()" id="btn-add-bind">Add Bind Mount</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── State ────────────────────────────────────────────────────────────────────
+let currentLXC = null;
+let lxcList = [];
+let testPassed = { nfs: false, smb: false };
+
+// ── Auth ─────────────────────────────────────────────────────────────────────
+async function checkSession() {
+  const r = await fetch('/auth/me');
+  if (r.ok) {
+    const d = await r.json();
+    if (d.ok) { showApp(d.user); return; }
+  }
+  document.getElementById('login-screen').style.display = 'flex';
+}
+
+async function doLogin() {
+  const btn = document.getElementById('login-btn');
+  const err = document.getElementById('login-err');
+  const user = document.getElementById('login-user').value.trim();
+  const pass = document.getElementById('login-pass').value;
+  err.style.display = 'none';
+  btn.disabled = true;
+  btn.textContent = 'Authenticating…';
+  try {
+    const r = await fetch('/auth/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ username: user, password: pass }) });
+    const d = await r.json();
+    if (d.ok) { showApp(d.user); }
+    else { err.textContent = d.error || 'Login failed'; err.style.display = 'block'; }
+  } catch(e) {
+    err.textContent = 'Connection error'; err.style.display = 'block';
+  }
+  btn.disabled = false; btn.textContent = 'Sign In';
+}
+document.getElementById('login-pass').addEventListener('keydown', e => { if(e.key==='Enter') doLogin(); });
+document.getElementById('login-user').addEventListener('keydown', e => { if(e.key==='Enter') document.getElementById('login-pass').focus(); });
+document.getElementById('nfs-server').addEventListener('keydown', e => { if(e.key==='Enter') queryNfsExports(); });
+
+async function doLogout() {
+  await fetch('/auth/logout', { method:'POST' });
+  location.reload();
+}
+
+function showApp(user) {
+  document.getElementById('login-screen').style.display = 'none';
+  const app = document.getElementById('app');
+  app.classList.add('visible');
+  document.getElementById('topbar-user').textContent = user;
+  try { document.getElementById('topbar-node').textContent = 'node: ' + location.hostname; } catch {}
+  init();
+}
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+async function init() {
+  await loadLXCTree();
+  loadHostMounts();
+}
+
+// ── Navigation ────────────────────────────────────────────────────────────────
+function showPage(name, lxcId) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.sidebar-item,.lxc-tree-item').forEach(i => i.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  const nav = document.getElementById('nav-' + name);
+  if (nav) nav.classList.add('active');
+  if (name === 'lxc' && lxcId) {
+    currentLXC = lxcId;
+    loadLXCMounts(lxcId);
+    document.getElementById('lxc-breadcrumb').innerHTML = `ProxMount <span>/</span> Containers <span>/</span> <b>${lxcId}</b>`;
+    document.getElementById('nav-lxc-' + lxcId)?.classList.add('active');
+  }
+}
+
+// ── LXC Tree ──────────────────────────────────────────────────────────────────
+async function loadLXCTree() {
+  const tree = document.getElementById('lxc-tree');
+  try {
+    const r = await fetch('/api/lxc');
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error);
+    lxcList = d.data;
+    if (!lxcList.length) {
+      tree.innerHTML = '<div style="padding:8px 14px;font-family:var(--mono);font-size:11px;color:var(--text3)">No containers found</div>';
+      return;
+    }
+    tree.innerHTML = lxcList.map(c => `
+      <div class="lxc-tree-item" id="nav-lxc-${c.vmid}" onclick="showPage('lxc','${c.vmid}')">
+        <div class="lxc-status-dot ${c.status==='running'?'dot-running':'dot-stopped'}"></div>
+        <span>${c.vmid}</span>
+        <span style="color:var(--text3);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c.name||''}</span>
+      </div>`).join('');
+    updateOverviewStats();
+  } catch(e) {
+    tree.innerHTML = `<div style="padding:8px 14px;font-family:var(--mono);font-size:11px;color:var(--red)">${e.message}</div>`;
+  }
+}
+
+// ── Overview stats ────────────────────────────────────────────────────────────
+async function updateOverviewStats() {
+  document.getElementById('stat-lxc').textContent = lxcList.length;
+  try {
+    const r = await fetch('/api/host/mounts');
+    const d = await r.json();
+    const mounts = d.ok ? d.data.active : [];
+    document.getElementById('stat-mounts').textContent = mounts.length;
+    let issues = mounts.filter(m => !m.perms?.readable).length;
+
+    // Count all binds and issues across containers
+    let binds = 0;
+    for (const c of lxcList) {
+      try {
+        const br = await fetch(`/api/lxc/${c.vmid}/mounts`);
+        const bd = await br.json();
+        if (bd.ok) {
+          binds += bd.data.length;
+          issues += bd.data.filter(m => !m.perms?.readable).length;
+        }
+      } catch {}
+    }
+    document.getElementById('stat-binds').textContent = binds;
+    document.getElementById('stat-issues').textContent = issues;
+
+    // Overview table
+    const tbody = document.getElementById('overview-mounts-body');
+    if (!mounts.length) {
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--text3);font-family:var(--mono)">No active NFS/SMB mounts</td></tr>';
+      return;
+    }
+    tbody.innerHTML = mounts.map(m => `
+      <tr>
+        <td class="mono" style="font-size:11px">${m.device}</td>
+        <td class="mono" style="font-size:11px">${m.path}</td>
+        <td>${typeBadge(m.type)}</td>
+        <td>${permIcon('R', m.perms?.readable)}</td>
+        <td>${permIcon('W', m.perms?.writable)}</td>
+      </tr>`).join('');
+  } catch {}
+}
+
+// ── Host Mounts ───────────────────────────────────────────────────────────────
+async function loadHostMounts() {
+  const tbody = document.getElementById('host-mounts-body');
+  const ftbody = document.getElementById('fstab-body');
+  tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:16px;color:var(--text3);font-family:var(--mono)"><span class="spinner"></span> Loading…</td></tr>';
+  try {
+    const r = await fetch('/api/host/mounts');
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error);
+    const { active, fstab } = d.data;
+    if (!active.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text3);font-family:var(--mono)">No NFS/SMB mounts active</td></tr>';
+    } else {
+      tbody.innerHTML = active.map(m => `
+        <tr>
+          <td class="mono" style="font-size:11px">${m.device}</td>
+          <td class="mono" style="font-size:11px">${m.path}</td>
+          <td>${typeBadge(m.type)}</td>
+          <td><div class="perm-icons">${permIcon('R',m.perms?.readable)}${permIcon('W',m.perms?.writable)}</div></td>
+          <td>${fstab.some(f=>f.includes(m.path)) ? '<span class="badge badge-green">✓ yes</span>' : '<span class="badge badge-gray">no</span>'}</td>
+          <td><button class="btn btn-danger btn-sm" onclick="unmountHost('${m.path}')">Unmount</button></td>
+        </tr>`).join('');
+    }
+    if (!fstab.length) {
+      ftbody.innerHTML = '<tr><td style="color:var(--text3);padding:16px;font-family:var(--mono);font-size:11px">No NFS/SMB entries in /etc/fstab</td></tr>';
+    } else {
+      ftbody.innerHTML = fstab.map(f => `<tr><td class="mono" style="font-size:11px;word-break:break-all">${f}</td></tr>`).join('');
+    }
+    updateOverviewStats();
+  } catch(e) {
+    tbody.innerHTML = `<tr><td colspan="6" style="color:var(--red);padding:16px;font-family:var(--mono)">${e.message}</td></tr>`;
+  }
+}
+
+async function unmountHost(path) {
+  if (!confirm(`Unmount ${path} and remove from fstab?`)) return;
+  const r = await fetch('/api/host/mounts', { method:'DELETE', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ hostPath: path }) });
+  const d = await r.json();
+  if (d.ok) loadHostMounts();
+  else alert('Error: ' + d.error);
+}
+
+// ── Add Share / Test Mount ────────────────────────────────────────────────────
+function switchShareTab(tab, el) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  el.classList.add('active');
+  document.getElementById('tab-' + tab).classList.add('active');
+}
+
+function resetShareTest(type) {
+  testPassed[type] = false;
+  const resultEl = document.getElementById(type + '-test-result');
+  const badge = document.getElementById(type + '-test-badge');
+  const commitBtn = document.getElementById('btn-commit-' + type);
+  if (resultEl) resultEl.className = 'test-result';
+  if (badge) badge.innerHTML = '';
+  if (commitBtn) commitBtn.disabled = true;
+}
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
+
+function escapeAttr(value) {
+  return escapeHtml(value);
+}
+
+function updateNfsOptions() {
+  const checked = Array.from(document.querySelectorAll('.nfs-opt:checked')).map(el => el.value);
+  const extra = document.getElementById('nfs-extra-options')?.value
+    .split(',')
+    .map(v => v.trim())
+    .filter(Boolean) || [];
+  document.getElementById('nfs-options').value = [...checked, ...extra].join(',');
+  resetShareTest('nfs');
+}
+
+async function queryNfsExports() {
+  const hostEl = document.getElementById('nfs-server');
+  const select = document.getElementById('nfs-export-select');
+  const resultEl = document.getElementById('nfs-query-result');
+  const btn = document.getElementById('btn-query-nfs');
+  const host = hostEl.value.trim();
+
+  resetShareTest('nfs');
+  resultEl.style.display = 'block';
+  select.disabled = true;
+  select.innerHTML = '<option value="">Querying...</option>';
+
+  if (!host) {
+    resultEl.innerHTML = '<span class="badge badge-red">Host required</span>';
+    select.innerHTML = '<option value="">Query a server first</option>';
+    return;
+  }
+
+  btn.disabled = true;
+  resultEl.innerHTML = '<span class="spinner"></span> Querying NFS exports...';
+  try {
+    const r = await fetch('/api/host/nfs/exports', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ host }),
+    });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || 'Query failed');
+
+    const exports = d.data.exports || [];
+    if (!exports.length) {
+      select.innerHTML = '<option value="">No exports found</option>';
+      resultEl.innerHTML = '<span class="badge badge-yellow">No NFS exports returned</span>';
+      return;
+    }
+
+    select.innerHTML = '<option value="">Select an export...</option>' + exports.map(exp => {
+      const label = exp.clients ? `${exp.remote} (${exp.clients})` : exp.remote;
+      return `<option value="${escapeAttr(exp.remote)}">${escapeHtml(label)}</option>`;
+    }).join('');
+    select.disabled = false;
+    resultEl.innerHTML = `<span class="badge badge-green">${exports.length} export${exports.length === 1 ? '' : 's'} found</span>`;
+  } catch(e) {
+    select.innerHTML = '<option value="">Query failed</option>';
+    resultEl.innerHTML = `<span class="badge badge-red">${escapeHtml(e.message)}</span>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function selectNfsExport() {
+  const remote = document.getElementById('nfs-export-select').value;
+  if (!remote) return;
+  document.getElementById('nfs-remote').value = remote;
+  resetShareTest('nfs');
+}
+
+async function testShareMount(type) {
+  testPassed[type] = false;
+  const resultEl = document.getElementById(type + '-test-result');
+  const badge = document.getElementById(type + '-test-badge');
+  const commitBtn = document.getElementById('btn-commit-' + type);
+  const testBtn = document.getElementById('btn-test-' + type);
+  resultEl.className = 'test-result show';
+  resultEl.innerHTML = '<span class="spinner"></span> Testing mount…';
+  testBtn.disabled = true;
+  commitBtn.disabled = true;
+  badge.innerHTML = '';
+
+  const body = { type };
+  if (type === 'nfs') {
+    body.remote = document.getElementById('nfs-remote').value.trim();
+    body.options = document.getElementById('nfs-options').value.trim();
+  } else {
+    body.remote = document.getElementById('smb-remote').value.trim();
+    body.options = document.getElementById('smb-options').value.trim();
+    body.username = document.getElementById('smb-user').value.trim();
+    body.password = document.getElementById('smb-pass').value;
+  }
+
+  if (!body.remote) { resultEl.innerHTML = '<span style="color:var(--red)">Remote is required</span>'; testBtn.disabled = false; return; }
+
+  try {
+    const r = await fetch('/api/host/test', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    const d = await r.json();
+    const res = d.data;
+
+    if (d.ok && res.success) {
+      testPassed[type] = true;
+      resultEl.className = 'test-result show ok';
+      resultEl.innerHTML = `
+        <div class="test-result-title">✓ Mount test successful</div>
+        <div class="test-stat-row">
+          <div class="test-stat"><div class="test-stat-label">Latency</div><div class="test-stat-val">${res.latencyMs}ms</div></div>
+          <div class="test-stat"><div class="test-stat-label">Readable</div><div class="test-stat-val" style="color:${res.readable?'var(--green)':'var(--red)'}">${res.readable?'Yes':'No'}</div></div>
+          <div class="test-stat"><div class="test-stat-label">Writable</div><div class="test-stat-val" style="color:${res.writable?'var(--green)':'var(--yellow)'}">${res.writable?'Yes':'Read-only'}</div></div>
+          ${res.fsType?`<div class="test-stat"><div class="test-stat-label">FS Type</div><div class="test-stat-val">${res.fsType}</div></div>`:''}
+        </div>`;
+      commitBtn.disabled = false;
+      badge.innerHTML = '<span class="badge badge-green">Test passed</span>';
+    } else {
+      resultEl.className = 'test-result show fail';
+      resultEl.innerHTML = `<div class="test-result-title">✗ Mount test failed</div><div style="color:var(--red);margin-top:4px;font-size:11px">${res?.error || d.error || 'Unknown error'}</div>`;
+      badge.innerHTML = '<span class="badge badge-red">Test failed</span>';
+    }
+  } catch(e) {
+    resultEl.className = 'test-result show fail';
+    resultEl.innerHTML = `<div class="test-result-title">✗ Error</div><div style="color:var(--red)">${e.message}</div>`;
+  }
+  testBtn.disabled = false;
+}
+
+async function commitMount(type) {
+  if (!testPassed[type]) { alert('Run a successful test first.'); return; }
+  const endpoint = type === 'nfs' ? '/api/host/nfs' : '/api/host/smb';
+  const body = {};
+  if (type === 'nfs') {
+    body.hostPath = document.getElementById('nfs-hostpath').value.trim();
+    body.remote = document.getElementById('nfs-remote').value.trim();
+    body.options = document.getElementById('nfs-options').value.trim();
+  } else {
+    body.hostPath = document.getElementById('smb-hostpath').value.trim();
+    body.remote = document.getElementById('smb-remote').value.trim();
+    body.username = document.getElementById('smb-user').value.trim();
+    body.password = document.getElementById('smb-pass').value;
+    body.options = document.getElementById('smb-options').value.trim();
+  }
+  if (!body.hostPath) { alert('Host mount path is required.'); return; }
+
+  const btn = document.getElementById('btn-commit-' + type);
+  btn.disabled = true; btn.textContent = 'Mounting…';
+  try {
+    const r = await fetch(endpoint, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+    const d = await r.json();
+    if (d.ok) {
+      testPassed[type] = false;
+      document.getElementById(type+'-test-result').className = 'test-result';
+      document.getElementById(type+'-test-badge').innerHTML = '';
+      btn.disabled = true; btn.textContent = 'Mount & Add to fstab';
+      showPage('host-mounts');
+      loadHostMounts();
+    } else {
+      alert('Error: ' + d.error);
+      btn.disabled = false; btn.textContent = 'Mount & Add to fstab';
+    }
+  } catch(e) {
+    alert('Error: ' + e.message);
+    btn.disabled = false; btn.textContent = 'Mount & Add to fstab';
+  }
+}
+
+// ── LXC Bind Mounts ───────────────────────────────────────────────────────────
+async function loadLXCMounts(vmid) {
+  const tbody = document.getElementById('lxc-mounts-body');
+  tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:16px;color:var(--text3);font-family:var(--mono)"><span class="spinner"></span> Loading…</td></tr>';
+  try {
+    const r = await fetch(`/api/lxc/${vmid}/mounts`);
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error);
+    const mounts = d.data;
+    if (!mounts.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text3);font-family:var(--mono)">No bind mount points configured</td></tr>';
+      return;
+    }
+    tbody.innerHTML = mounts.map(m => `
+      <tr>
+        <td><span class="badge badge-orange">${m.key}</span></td>
+        <td class="mono" style="font-size:11px">${m.hostPath}</td>
+        <td class="mono" style="font-size:11px">${m.containerPath}</td>
+        <td><div class="perm-icons">${permIcon('R',m.perms?.readable)}${permIcon('W',m.perms?.writable)}${m.perms?.isMount?'<span class="badge badge-blue" style="margin-left:4px">mounted</span>':''}</div></td>
+        <td style="font-size:11px">
+          ${m.readOnly?'<span class="badge badge-yellow">ro</span>':'<span class="badge badge-gray">rw</span>'}
+          ${m.backup===false?'':'<span class="badge badge-gray" style="margin-left:3px">backup</span>'}
+        </td>
+        <td><button class="btn btn-danger btn-sm" onclick="removeBindMount('${vmid}','${m.key}')">Remove</button></td>
+      </tr>`).join('');
+  } catch(e) {
+    tbody.innerHTML = `<tr><td colspan="6" style="color:var(--red);padding:16px;font-family:var(--mono)">${e.message}</td></tr>`;
+  }
+}
+
+async function removeBindMount(vmid, key) {
+  if (!confirm(`Remove bind mount ${key} from LXC ${vmid}?`)) return;
+  const r = await fetch(`/api/lxc/${vmid}/mounts/${key}`, { method:'DELETE' });
+  const d = await r.json();
+  if (d.ok) loadLXCMounts(vmid);
+  else alert('Error: ' + d.error);
+}
+
+// ── Bind Modal ────────────────────────────────────────────────────────────────
+function openBindModal() {
+  document.getElementById('bind-hostpath').value = '';
+  document.getElementById('bind-hostpath-select').innerHTML = '<option value="">Loading mounted shares...</option>';
+  document.getElementById('bind-ctpath').value = '';
+  document.getElementById('bind-ro').checked = false;
+  document.getElementById('bind-backup').checked = false;
+  document.getElementById('bind-perm-result').style.display = 'none';
+  document.getElementById('bind-modal-err').style.display = 'none';
+  document.getElementById('bind-modal').classList.add('show');
+  loadBindHostPathOptions();
+}
+function closeBindModal() {
+  document.getElementById('bind-modal').classList.remove('show');
+}
+
+async function loadBindHostPathOptions() {
+  const select = document.getElementById('bind-hostpath-select');
+  try {
+    const r = await fetch('/api/host/mounts');
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error);
+    const mounts = d.data.active || [];
+    if (!mounts.length) {
+      select.innerHTML = '<option value="">No mounted NFS/SMB shares found</option>';
+      return;
+    }
+    select.innerHTML = '<option value="">Select a mounted share...</option>' + mounts.map(m => {
+      const label = `${m.path} (${m.type.toUpperCase()} - ${m.device})`;
+      return `<option value="${escapeAttr(m.path)}">${escapeHtml(label)}</option>`;
+    }).join('');
+  } catch(e) {
+    select.innerHTML = `<option value="">Unable to load mounted shares</option>`;
+  }
+}
+
+function selectBindHostPath() {
+  const selected = document.getElementById('bind-hostpath-select').value;
+  if (!selected) return;
+  document.getElementById('bind-hostpath').value = selected;
+  clearPermCheck();
+}
+
+function clearPermCheck() {
+  document.getElementById('bind-perm-result').style.display = 'none';
+}
+
+async function checkBindPerms() {
+  const path = document.getElementById('bind-hostpath').value.trim();
+  const el = document.getElementById('bind-perm-result');
+  if (!path) return;
+  el.style.display = 'block';
+  el.innerHTML = '<span class="spinner"></span>';
+  try {
+    const r = await fetch('/api/host/check-perms', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ path }) });
+    const d = await r.json();
+    const p = d.data;
+    if (!p.exists) { el.innerHTML = '<span class="badge badge-red">✗ Path does not exist</span>'; return; }
+    el.innerHTML = `
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <span class="badge ${p.readable?'badge-green':'badge-red'}">${p.readable?'✓ Readable':'✗ Not readable'}</span>
+        <span class="badge ${p.writable?'badge-orange':'badge-gray'}">${p.writable?'✓ Writable':'Read-only'}</span>
+        <span class="badge ${p.isMount?'badge-blue':'badge-gray'}">${p.isMount?'✓ Mount point':'Not a mountpoint'}</span>
+      </div>`;
+  } catch(e) { el.innerHTML = `<span style="color:var(--red);font-size:11px">${e.message}</span>`; }
+}
+
+async function addBindMount() {
+  const err = document.getElementById('bind-modal-err');
+  const hostPath = document.getElementById('bind-hostpath').value.trim();
+  const ctPath = document.getElementById('bind-ctpath').value.trim();
+  const readOnly = document.getElementById('bind-ro').checked;
+  const backup = document.getElementById('bind-backup').checked;
+  err.style.display = 'none';
+
+  if (!hostPath || !ctPath) { err.textContent = 'Both host path and container path are required.'; err.style.display = 'block'; return; }
+  if (!currentLXC) { err.textContent = 'No container selected.'; err.style.display = 'block'; return; }
+
+  const btn = document.getElementById('btn-add-bind');
+  btn.disabled = true; btn.textContent = 'Adding…';
+  try {
+    const r = await fetch(`/api/lxc/${currentLXC}/mounts`, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ hostPath, containerPath: ctPath, readOnly, backup }) });
+    const d = await r.json();
+    if (d.ok) { closeBindModal(); loadLXCMounts(currentLXC); }
+    else { err.textContent = d.error; err.style.display = 'block'; }
+  } catch(e) { err.textContent = e.message; err.style.display = 'block'; }
+  btn.disabled = false; btn.textContent = 'Add Bind Mount';
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function typeBadge(t) {
+  if (t==='nfs'||t==='nfs4') return '<span class="badge badge-blue">NFS</span>';
+  if (t==='cifs') return '<span class="badge badge-orange">SMB</span>';
+  return `<span class="badge badge-gray">${t}</span>`;
+}
+function permIcon(label, ok) {
+  if (label==='R') return ok ? `<span class="perm-icon perm-r-ok">R</span>` : `<span class="perm-icon perm-r-no">R</span>`;
+  return ok ? `<span class="perm-icon perm-w-ok">W</span>` : `<span class="perm-icon perm-w-no">W</span>`;
+}
+
+// ── Bootstrap ─────────────────────────────────────────────────────────────────
+updateNfsOptions();
+checkSession();
+</script>
+</body>
+</html>
